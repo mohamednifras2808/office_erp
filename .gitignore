@@ -1,0 +1,14 @@
+node_modules/
+.next/
+.env
+.env.local
+.env.*.local
+.pglite-data/
+.tmp-e2e-db/
+debug.log
+.tmp-test-db/
+playwright-report/
+test-results/
+coverage/
+*.tsbuildinfo
+next-env.d.ts

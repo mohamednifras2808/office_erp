@@ -1,0 +1,439 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum OperatorRole {
+  ATTENDANCE
+  PAYROLL
+  APPROVER
+}
+
+enum EmployeeClassification {
+  GUARD
+  SUPERVISOR
+}
+
+enum EmployeeStatus {
+  ACTIVE
+  INACTIVE
+  TERMINATED
+}
+
+enum SalaryMode {
+  MONTHLY
+  DAILY
+}
+
+enum EntityStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum AdvanceType {
+  ADVANCE
+  LOAN
+  UNIFORM_RECOVERY
+  DEDUCTION
+}
+
+enum AdvanceStatus {
+  ACTIVE
+  SETTLED
+  CANCELLED
+}
+
+enum PayrollRunStatus {
+  DRAFT
+  LOCKED
+  REOPENED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PARTIAL
+  PAID
+}
+
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+  UPI
+  CHEQUE
+}
+
+enum AdjustmentTargetType {
+  SALARY
+  CLIENT
+}
+
+enum BackupKind {
+  JSON_EXPORT
+  JSON_IMPORT
+  GOOGLE_SHEETS_SYNC
+  GOOGLE_SHEETS_RESTORE
+}
+
+model User {
+  id           String       @id @default(cuid())
+  username     String       @unique
+  operatorName String
+  email        String?      @unique
+  passwordHash String
+  role         OperatorRole @default(ATTENDANCE)
+  isActive     Boolean      @default(true)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  sessions       Session[]
+  auditEvents    AuditEvent[]
+  salaryPayments SalaryPayment[]
+  clientPayments ClientPayment[]
+  adjustments    PaymentAdjustment[]
+  backupManifests BackupManifest[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  ipAddress String?
+  userAgent String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model WorkspaceSettings {
+  id            String   @id @default("default")
+  workspaceName String   @default("Cordial Security Management & Services")
+  workspaceIcon String   @default("shield")
+  operatorName  String   @default("Operations Desk")
+  demoMode      Boolean  @default(false)
+  updatedAt     DateTime @updatedAt
+  updatedById   String?
+}
+
+model Client {
+  id           String       @id @default(cuid())
+  name         String
+  contactName  String?
+  contactPhone String?
+  contactEmail String?
+  address      String?
+  pan          String?
+  gstin        String?
+  status       EntityStatus @default(ACTIVE)
+  isDemo       Boolean      @default(false)
+  deletedAt    DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  sites          Site[]
+  invoices       ClientInvoice[]
+  clientPayments ClientPayment[]
+
+  @@index([status, deletedAt])
+  @@index([name])
+}
+
+model Site {
+  id             String       @id @default(cuid())
+  clientId       String
+  name           String
+  address        String?
+  guardRate      Decimal      @default(0) @db.Decimal(12, 2)
+  supervisorRate Decimal      @default(0) @db.Decimal(12, 2)
+  requiredGuards Int          @default(1)
+  status         EntityStatus @default(ACTIVE)
+  isDemo         Boolean      @default(false)
+  deletedAt      DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  client            Client            @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  employees         Employee[]
+  attendanceEntries AttendanceEntry[]
+  payrollLines      PayrollLine[]
+  invoices          ClientInvoice[]
+
+  @@index([clientId, status])
+  @@index([name])
+}
+
+model Employee {
+  id               String                 @id @default(cuid())
+  employeeCode     String                 @unique
+  name             String
+  phone            String
+  aadhaar          String
+  pan              String?
+  classification   EmployeeClassification @default(GUARD)
+  status           EmployeeStatus         @default(ACTIVE)
+  siteId           String?
+  salaryMode       SalaryMode             @default(MONTHLY)
+  baseSalary       Decimal                @default(0) @db.Decimal(12, 2)
+  dailyRate        Decimal                @default(0) @db.Decimal(12, 2)
+  bankAccount      String?
+  ifsc             String?
+  joiningDate      DateTime?
+  terminationDate  DateTime?
+  terminationNote  String?
+  notes            String?
+  isDemo           Boolean                @default(false)
+  deletedAt        DateTime?
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
+
+  site              Site?             @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  attendanceEntries AttendanceEntry[]
+  advances          Advance[]
+  payrollLines      PayrollLine[]
+  salaryPayments    SalaryPayment[]
+
+  @@index([status, deletedAt])
+  @@index([classification])
+  @@index([siteId])
+  @@index([name])
+  @@index([phone])
+}
+
+model AttendanceEntry {
+  id            String   @id @default(cuid())
+  employeeId    String
+  siteId        String
+  periodMonth   String
+  presentDays   Decimal  @default(0) @db.Decimal(5, 2)
+  weeklyOffs    Decimal  @default(0) @db.Decimal(5, 2)
+  extraDuties   Decimal  @default(0) @db.Decimal(5, 2)
+  overtimeHours Decimal  @default(0) @db.Decimal(6, 2)
+  notes         String?
+  actorId       String?
+  isDemo        Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  site     Site     @relation(fields: [siteId], references: [id], onDelete: Restrict)
+
+  @@unique([employeeId, siteId, periodMonth])
+  @@index([periodMonth, siteId])
+}
+
+model Advance {
+  id            String        @id @default(cuid())
+  employeeId    String
+  type          AdvanceType   @default(ADVANCE)
+  amount        Decimal       @db.Decimal(12, 2)
+  remaining     Decimal       @db.Decimal(12, 2)
+  monthlyEmi    Decimal       @default(0) @db.Decimal(12, 2)
+  effectiveDate DateTime
+  status        AdvanceStatus @default(ACTIVE)
+  reason        String
+  notes         String?
+  actorId       String?
+  isDemo        Boolean       @default(false)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@index([employeeId, status])
+  @@index([effectiveDate])
+}
+
+model PayrollRun {
+  id             String           @id @default(cuid())
+  periodMonth    String
+  version        Int              @default(1)
+  status         PayrollRunStatus @default(DRAFT)
+  grossTotal     Decimal          @default(0) @db.Decimal(14, 2)
+  deductionTotal Decimal          @default(0) @db.Decimal(14, 2)
+  netTotal       Decimal          @default(0) @db.Decimal(14, 2)
+  lockedAt       DateTime?
+  lockedById     String?
+  reopenedAt     DateTime?
+  reopenedById   String?
+  reopenReason   String?
+  idempotencyKey String?          @unique
+  isDemo         Boolean          @default(false)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  lines PayrollLine[]
+
+  @@unique([periodMonth, version])
+  @@index([periodMonth, status])
+}
+
+model PayrollLine {
+  id               String        @id @default(cuid())
+  payrollRunId     String
+  employeeId       String
+  siteId           String?
+  presentDays      Decimal       @default(0) @db.Decimal(5, 2)
+  weeklyOffs       Decimal       @default(0) @db.Decimal(5, 2)
+  extraDuties      Decimal       @default(0) @db.Decimal(5, 2)
+  overtimeHours    Decimal       @default(0) @db.Decimal(6, 2)
+  basicPay         Decimal       @default(0) @db.Decimal(12, 2)
+  extraPay         Decimal       @default(0) @db.Decimal(12, 2)
+  overtimePay      Decimal       @default(0) @db.Decimal(12, 2)
+  grossPay         Decimal       @default(0) @db.Decimal(12, 2)
+  advanceDeduction Decimal       @default(0) @db.Decimal(12, 2)
+  otherDeduction   Decimal       @default(0) @db.Decimal(12, 2)
+  netPay           Decimal       @default(0) @db.Decimal(12, 2)
+  paidAmount       Decimal       @default(0) @db.Decimal(12, 2)
+  status           PaymentStatus @default(UNPAID)
+  exceptions       String?
+  isDemo           Boolean       @default(false)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  payrollRun     PayrollRun      @relation(fields: [payrollRunId], references: [id], onDelete: Cascade)
+  employee       Employee        @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  site           Site?           @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  salaryPayments SalaryPayment[]
+
+  @@unique([payrollRunId, employeeId])
+  @@index([employeeId, status])
+}
+
+model ClientInvoice {
+  id            String        @id @default(cuid())
+  clientId      String
+  siteId        String?
+  periodMonth   String
+  invoiceNumber String        @unique
+  totalAmount   Decimal       @db.Decimal(14, 2)
+  paidAmount    Decimal       @default(0) @db.Decimal(14, 2)
+  status        PaymentStatus @default(UNPAID)
+  dueDate       DateTime?
+  notes         String?
+  actorId       String?
+  isDemo        Boolean       @default(false)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  client         Client          @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  site           Site?           @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  clientPayments ClientPayment[]
+
+  @@index([clientId, periodMonth])
+  @@index([periodMonth, status])
+}
+
+model SalaryPayment {
+  id               String        @id @default(cuid())
+  payrollLineId    String
+  employeeId       String
+  periodMonth      String
+  amount           Decimal       @db.Decimal(12, 2)
+  paymentDate      DateTime
+  method           PaymentMethod @default(BANK_TRANSFER)
+  reference        String?
+  note             String?
+  isCorrection     Boolean       @default(false)
+  parentPaymentId  String?
+  correctionReason String?
+  actorId          String
+  idempotencyKey   String?       @unique
+  isDemo           Boolean       @default(false)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  payrollLine PayrollLine @relation(fields: [payrollLineId], references: [id], onDelete: Restrict)
+  employee    Employee    @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  actor       User        @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([payrollLineId])
+  @@index([employeeId, periodMonth])
+  @@index([paymentDate])
+}
+
+model ClientPayment {
+  id               String        @id @default(cuid())
+  clientInvoiceId  String
+  clientId         String
+  periodMonth      String
+  amount           Decimal       @db.Decimal(14, 2)
+  paymentDate      DateTime
+  method           PaymentMethod @default(BANK_TRANSFER)
+  reference        String?
+  note             String?
+  isCorrection     Boolean       @default(false)
+  parentPaymentId  String?
+  correctionReason String?
+  actorId          String
+  idempotencyKey   String?       @unique
+  isDemo           Boolean       @default(false)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  clientInvoice ClientInvoice @relation(fields: [clientInvoiceId], references: [id], onDelete: Restrict)
+  client        Client        @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  actor         User          @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([clientInvoiceId])
+  @@index([clientId, periodMonth])
+  @@index([paymentDate])
+}
+
+model PaymentAdjustment {
+  id             String               @id @default(cuid())
+  targetType     AdjustmentTargetType
+  targetId       String
+  amount         Decimal              @db.Decimal(12, 2)
+  adjustmentDate DateTime
+  reason         String
+  actorId        String
+  isDemo         Boolean              @default(false)
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([targetType, targetId])
+}
+
+model AuditEvent {
+  id         String   @id @default(cuid())
+  entityType String
+  entityId   String
+  action     String
+  reason     String?
+  beforeJson Json?
+  afterJson  Json?
+  actorId    String?
+  actorName  String
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+model BackupManifest {
+  id            String     @id @default(cuid())
+  kind          BackupKind
+  schemaVersion String
+  checksum      String
+  rowCountsJson Json
+  status        String
+  actorId       String?
+  note          String?
+  createdAt     DateTime   @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([kind, createdAt])
+}
