@@ -168,17 +168,18 @@ seed variable later will not automatically change an existing user's password.
 
 ### Optional AI assistant
 
-To enable the in-app AI assistant with Gemini, add these server-only variables
-to the web service. Never expose `GEMINI_API_KEY` in client-side code:
+To enable the in-app AI assistant with the free Gemma model, create an
+OpenRouter API key and add these server-only variables to the web service. Never
+expose `OPENROUTER_API_KEY` in client-side code:
 
 ```dotenv
-GEMINI_API_KEY=<your-gemini-api-key>
-GEMINI_MODEL=gemini-2.5-flash
+OPENROUTER_API_KEY=<your-openrouter-api-key>
+OPENROUTER_MODEL=google/gemma-4-26b-a4b-it:free
 ```
 
-If `GEMINI_API_KEY` is not configured, the application continues to work and
-the assistant displays a configuration message. Gemini API usage follows your
-Google AI Studio limits and pricing; monitor it separately from Railway.
+If `OPENROUTER_API_KEY` is not configured, the application continues to work
+and the assistant displays a configuration message. Free model availability
+and rate limits are controlled by OpenRouter and its provider.
 
 ### Optional Google Sheets backup variables
 

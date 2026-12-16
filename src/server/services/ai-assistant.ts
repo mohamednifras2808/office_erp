@@ -104,60 +104,51 @@ async function buildAssistantContext(actor: AuthUser): Promise<AssistantContext>
   return context;
 }
 
-function extractGeminiOutputText(payload: unknown): string {
+function extractOpenRouterOutputText(payload: unknown): string {
   if (!payload || typeof payload !== "object") return "";
-  const response = payload as { candidates?: unknown };
-  if (!Array.isArray(response.candidates)) return "";
-  const first = response.candidates[0];
+  const response = payload as { choices?: unknown };
+  if (!Array.isArray(response.choices)) return "";
+  const first = response.choices[0];
   if (!first || typeof first !== "object") return "";
-  const content = (first as { content?: unknown }).content;
-  if (!content || typeof content !== "object") return "";
-  const parts = (content as { parts?: unknown }).parts;
-  if (!Array.isArray(parts)) return "";
-  return parts
-    .flatMap((part) => {
-      if (!part || typeof part !== "object") return [];
-      const text = (part as { text?: unknown }).text;
-      return typeof text === "string" ? [text] : [];
-    })
-    .join("\n")
-    .trim();
+  const message = (first as { message?: unknown }).message;
+  if (!message || typeof message !== "object") return "";
+  const content = (message as { content?: unknown }).content;
+  return typeof content === "string" ? content.trim() : "";
 }
 
 export async function answerAssistantQuestion(question: string, actor: AuthUser): Promise<string> {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  const apiKey = process.env.OPENROUTER_API_KEY?.trim();
   if (!apiKey) {
-    throw new AppError("CONFLICT", "The AI assistant is not configured yet. Add GEMINI_API_KEY in Railway Variables.", 503);
+    throw new AppError("CONFLICT", "The AI assistant is not configured yet. Add OPENROUTER_API_KEY in Railway Variables.", 503);
   }
 
   const context = await buildAssistantContext(actor);
-  const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
+  const model = process.env.OPENROUTER_MODEL?.trim() || "google/gemma-4-26b-a4b-it:free";
   const systemPrompt = `You are the Cordial Security ERP assistant. Answer only from the supplied ERP context. Never invent records, totals, or dates. If the context does not contain enough information, say so. Keep answers concise and practical. The current operator role is ${actor.role}. Do not reveal sensitive personal identifiers or secrets. Format money as INR when appropriate.`;
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-    {
+  const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     headers: {
-      "x-goog-api-key": apiKey,
+      Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
+      "HTTP-Referer": process.env.APP_URL || "https://officeerp-production.up.railway.app",
+      "X-Title": "Cordial Security ERP",
     },
     body: JSON.stringify({
-      systemInstruction: { parts: [{ text: systemPrompt }] },
-      contents: [{
-        role: "user",
-        parts: [{ text: `Question: ${question}\n\nERP context:\n${JSON.stringify(context)}` }],
-      }],
-      generationConfig: { maxOutputTokens: 600 },
+      model,
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: `Question: ${question}\n\nERP context:\n${JSON.stringify(context)}` },
+      ],
+      max_tokens: 600,
     }),
     cache: "no-store",
-    }
-  );
+  });
 
   if (!response.ok) {
     const providerError = await response.text();
     console.error(JSON.stringify({
       level: "error",
-      event: "gemini_provider_error",
+      event: "openrouter_provider_error",
       status: response.status,
       details: providerError.slice(0, 500),
       timestamp: new Date().toISOString(),
@@ -165,7 +156,7 @@ export async function answerAssistantQuestion(question: string, actor: AuthUser)
     throw new AppError("INTERNAL_ERROR", "The AI assistant is temporarily unavailable. Please try again.", 502);
   }
 
-  const answer = extractGeminiOutputText(await response.json());
+  const answer = extractOpenRouterOutputText(await response.json());
   if (!answer) {
     throw new AppError("INTERNAL_ERROR", "The AI assistant returned an empty response. Please try again.", 502);
   }
