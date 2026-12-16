@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { WorkspaceIcon } from "./WorkspaceIcon";
 import type { AuthUser } from "@/server/auth";
+import { AIAssistant } from "./AIAssistant";
 
 export interface WorkspaceBranding {
   workspaceName: string;
@@ -231,6 +232,7 @@ export function AppShell({
           <main className="app-main flex-1 px-4 py-4 sm:px-5 lg:px-6">
             {children}
           </main>
+          <AIAssistant />
         </div>
       </div>
     </WorkspaceContext.Provider>

@@ -18,6 +18,7 @@ export const RATE_LIMITS = {
   exportData: { windowMs: 5 * 60 * 1000, maxRequests: 10 },
   importData: { windowMs: 10 * 60 * 1000, maxRequests: 5 },
   restoreData: { windowMs: 10 * 60 * 1000, maxRequests: 5 },
+  aiAssistant: { windowMs: 60 * 1000, maxRequests: 15 },
 } as const;
 
 export function enforceRateLimit(key: string, rule: RateLimitRule): void {

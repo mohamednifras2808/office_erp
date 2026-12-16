@@ -166,6 +166,20 @@ production seed is safe to run on later deployments and does not overwrite an
 existing account. Store the final passwords in a password manager. Changing a
 seed variable later will not automatically change an existing user's password.
 
+### Optional AI assistant
+
+To enable the in-app AI assistant, add these server-only variables to the web
+service. Never expose `OPENAI_API_KEY` in client-side code:
+
+```dotenv
+OPENAI_API_KEY=<your-openai-api-key>
+OPENAI_MODEL=gpt-4o-mini
+```
+
+If `OPENAI_API_KEY` is not configured, the application continues to work and
+the assistant displays a configuration message. OpenAI API usage is billed by
+model token usage; monitor your API project limits separately from Railway.
+
 ### Optional Google Sheets backup variables
 
 Only add these after creating the Google service account and spreadsheet:
