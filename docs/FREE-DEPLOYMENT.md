@@ -168,17 +168,17 @@ seed variable later will not automatically change an existing user's password.
 
 ### Optional AI assistant
 
-To enable the in-app AI assistant, add these server-only variables to the web
-service. Never expose `OPENAI_API_KEY` in client-side code:
+To enable the in-app AI assistant with Gemini, add these server-only variables
+to the web service. Never expose `GEMINI_API_KEY` in client-side code:
 
 ```dotenv
-OPENAI_API_KEY=<your-openai-api-key>
-OPENAI_MODEL=gpt-4o-mini
+GEMINI_API_KEY=<your-gemini-api-key>
+GEMINI_MODEL=gemini-2.5-flash
 ```
 
-If `OPENAI_API_KEY` is not configured, the application continues to work and
-the assistant displays a configuration message. OpenAI API usage is billed by
-model token usage; monitor your API project limits separately from Railway.
+If `GEMINI_API_KEY` is not configured, the application continues to work and
+the assistant displays a configuration message. Gemini API usage follows your
+Google AI Studio limits and pricing; monitor it separately from Railway.
 
 ### Optional Google Sheets backup variables
 

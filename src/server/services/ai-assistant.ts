@@ -104,62 +104,60 @@ async function buildAssistantContext(actor: AuthUser): Promise<AssistantContext>
   return context;
 }
 
-function extractOutputText(payload: unknown): string {
+function extractGeminiOutputText(payload: unknown): string {
   if (!payload || typeof payload !== "object") return "";
-  const response = payload as { output_text?: unknown; output?: unknown };
-  if (typeof response.output_text === "string") return response.output_text.trim();
-  if (!Array.isArray(response.output)) return "";
-  return response.output
-    .flatMap((item) => {
-      if (!item || typeof item !== "object") return [];
-      const content = (item as { content?: unknown }).content;
-      if (!Array.isArray(content)) return [];
-      return content.flatMap((part) => {
-        if (!part || typeof part !== "object") return [];
-        const text = (part as { text?: unknown }).text;
-        return typeof text === "string" ? [text] : [];
-      });
+  const response = payload as { candidates?: unknown };
+  if (!Array.isArray(response.candidates)) return "";
+  const first = response.candidates[0];
+  if (!first || typeof first !== "object") return "";
+  const content = (first as { content?: unknown }).content;
+  if (!content || typeof content !== "object") return "";
+  const parts = (content as { parts?: unknown }).parts;
+  if (!Array.isArray(parts)) return "";
+  return parts
+    .flatMap((part) => {
+      if (!part || typeof part !== "object") return [];
+      const text = (part as { text?: unknown }).text;
+      return typeof text === "string" ? [text] : [];
     })
     .join("\n")
     .trim();
 }
 
 export async function answerAssistantQuestion(question: string, actor: AuthUser): Promise<string> {
-  const apiKey = process.env.OPENAI_API_KEY?.trim();
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
-    throw new AppError("CONFLICT", "The AI assistant is not configured yet. Add OPENAI_API_KEY in Railway Variables.", 503);
+    throw new AppError("CONFLICT", "The AI assistant is not configured yet. Add GEMINI_API_KEY in Railway Variables.", 503);
   }
 
   const context = await buildAssistantContext(actor);
-  const model = process.env.OPENAI_MODEL?.trim() || "gpt-4o-mini";
-  const response = await fetch("https://api.openai.com/v1/responses", {
+  const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
+  const systemPrompt = `You are the Cordial Security ERP assistant. Answer only from the supplied ERP context. Never invent records, totals, or dates. If the context does not contain enough information, say so. Keep answers concise and practical. The current operator role is ${actor.role}. Do not reveal sensitive personal identifiers or secrets. Format money as INR when appropriate.`;
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+    {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${apiKey}`,
+      "x-goog-api-key": apiKey,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      model,
-      input: [
-        {
-          role: "system",
-          content: `You are the Cordial Security ERP assistant. Answer only from the supplied ERP context. Never invent records, totals, or dates. If the context does not contain enough information, say so. Keep answers concise and practical. The current operator role is ${actor.role}. Do not reveal sensitive personal identifiers or secrets. Format money as INR when appropriate.`,
-        },
-        {
-          role: "user",
-          content: `Question: ${question}\n\nERP context:\n${JSON.stringify(context)}`,
-        },
-      ],
-      max_output_tokens: 600,
+      systemInstruction: { parts: [{ text: systemPrompt }] },
+      contents: [{
+        role: "user",
+        parts: [{ text: `Question: ${question}\n\nERP context:\n${JSON.stringify(context)}` }],
+      }],
+      generationConfig: { maxOutputTokens: 600 },
     }),
     cache: "no-store",
-  });
+    }
+  );
 
   if (!response.ok) {
     const providerError = await response.text();
     console.error(JSON.stringify({
       level: "error",
-      event: "ai_provider_error",
+      event: "gemini_provider_error",
       status: response.status,
       details: providerError.slice(0, 500),
       timestamp: new Date().toISOString(),
@@ -167,7 +165,7 @@ export async function answerAssistantQuestion(question: string, actor: AuthUser)
     throw new AppError("INTERNAL_ERROR", "The AI assistant is temporarily unavailable. Please try again.", 502);
   }
 
-  const answer = extractOutputText(await response.json());
+  const answer = extractGeminiOutputText(await response.json());
   if (!answer) {
     throw new AppError("INTERNAL_ERROR", "The AI assistant returned an empty response. Please try again.", 502);
   }
